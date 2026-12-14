@@ -16,6 +16,7 @@
         { label: "Restore Panel Width", description: "Remembers the left panel width across page reloads", defaultState: "on", hidden: false },
         { label: "Custom Add Object", description: "Displays Add Object menu in a horizontal layout", defaultState: "on", hidden: false },
         { label: "Notifications", description: "Polls for and displays system notifications", defaultState: "on", hidden: true },
+        { label: "Legend Checkboxes", description: "Adds checkboxes to layer legends to hide individual map icons", defaultState: "on", hidden: false },
         { label: "Error Monitor", description: "Displays a console for errors and network issues", defaultState: "on", hidden: true },
         { label: "Plugin Patches", description: "Applies monkey-patches/overrides to IQGeo app internals", defaultState: "on", hidden: true },
         { label: "Funny Day 🤪", description: "April Fools pranks", defaultState: "on", hidden: true } // Revealed in-menu only after all pranks have triggered
@@ -1219,7 +1220,7 @@
     }
 
     function handleInterceptedResponse(url, responseText) {
-        let match = null;
+        let match;
 
         // Limit to same origin and skip when paused
         if (interceptPaused > 0) {
@@ -1632,7 +1633,7 @@
                     // If the parent node is open, collapse it
                     if (parentNode.classList.contains('jstree-open')) {
                         parentNode.classList.replace('jstree-open', 'jstree-closed');
-                        var childList = parentNode.querySelector('ul');
+                        const childList = parentNode.querySelector('ul');
                         if (childList) {
                             childList.style.display = 'none';
                         }
@@ -1640,7 +1641,7 @@
                     // If the parent node is closed, expand it
                     else if (parentNode.classList.contains('jstree-closed')) {
                         parentNode.classList.replace('jstree-closed', 'jstree-open');
-                        var childList = parentNode.querySelector('ul');
+                        const childList = parentNode.querySelector('ul');
                         if (childList) {
                             childList.style.display = 'block';
                         }
@@ -2119,6 +2120,8 @@
 
             // Add event listener to button
             div.addEventListener('click', function () {
+                // jsonData lived in the commented-out Pending Splice Changes block; this feature is unregistered
+                // eslint-disable-next-line no-undef
                 featureBetterSpliceDetails.run(jsonData);
             });
         }
@@ -2197,8 +2200,8 @@
                 // Check if in/out objects already exist in map
                 const key = `${in_object}|${out_object}`;
                 const keyR = `${out_object}|${in_object}`;
-                let cables = '';
-                let strands = '';
+                let cables;
+                let strands;
 
                 if (objectMap.has(key)) {
                     //   console.log(`IO: ${key}`);
@@ -3760,7 +3763,7 @@
                 default: (side) => `${desc}, Strand ${side.pin}`,
             };
 
-            let displayText = side.desc;
+            let displayText;
             let hoverText = '';
 
             try {
@@ -3859,7 +3862,7 @@
                         'out_structure': out_structure,
                     }
 
-                    let end_structure = null;
+                    let end_structure;
                     if (in_or_out === 'in') {
                         end_structure = in_structure;
                     } else if (in_or_out === 'out') {
@@ -3934,7 +3937,7 @@
                     // Extract desired properties from the data
                     featureData = {};
                     for (const property of propertiesToSave) {
-                        if (data?.["properties"]?.hasOwnProperty(property) === false) {
+                        if (data?.properties && !Object.hasOwn(data.properties, property)) {
                             const msg = `${feature} does not contain property: ${property}`;
                             logger.debug(FEATURE_NAME, msg);
                         }
@@ -4021,7 +4024,7 @@
             const item = localStorage.getItem(featureType);
             if (!item) return false;
 
-            let cacheData = {};
+            let cacheData;
             try {
                 cacheData = JSON.parse(item);
                 if (!cacheData) {
@@ -4039,7 +4042,7 @@
             const maxTTL = maxAgeDays * dayInMs;
             const oldestSaveTime = Date.now() - maxTTL;
             
-            const validEntries = Object.entries(cacheData).filter(([key, val]) => val.hasOwnProperty('saved') && val['saved'] > oldestSaveTime);
+            const validEntries = Object.entries(cacheData).filter(([key, val]) => Object.hasOwn(val, 'saved') &&val['saved'] > oldestSaveTime);
             const outdatedCount = Object.keys(cacheData).length - validEntries.length;
             const updatedCacheData = Object.fromEntries(validEntries);
 
@@ -4517,10 +4520,8 @@
                 const response = await fetch(url, init);
                 const data = await response.json();
                 return data;
-            } catch (error) {
-                // Don't log here - let the caller (fetchRange) handle logging for single-strand failures only
-                throw error;
             } finally {
+                // No catch: the caller (fetchRange) handles logging for single-strand failures only
                 timeout?.clear();
             }
         }
@@ -5092,6 +5093,550 @@
     //     return es;
     // };
 
+
+    // Legend Checkboxes - hide individual feature types (map icons) from a layer's legend
+    const featureTypeFilters = (() => {
+        const FT_FILTERS_KEY = 'qol-ft-filters';
+        const STAMP_ATTR = 'data-qol-ft-injected';
+
+        // Map<layerName, Set<itemKey>>
+        // itemKey formats:
+        //   whole type:      "typeName"
+        //   lookup variant:  "typeName|lookupProp|lookupValue"
+        let hiddenItems = new Map();
+        let observer = null;
+        let styleEl = null;
+        let delegateListener = null;
+        let overlaysEl = null;
+        let started = false;
+
+        function getLm() {
+            return window.myw?.app?.map?.layerManager;
+        }
+
+        // ---- Storage ----
+
+        function loadStoredState() {
+            try {
+                const raw = localStorage.getItem(FT_FILTERS_KEY);
+                if (!raw) return;
+                const obj = JSON.parse(raw);
+                for (const [layerName, keys] of Object.entries(obj)) {
+                    if (Array.isArray(keys) && keys.length) {
+                        hiddenItems.set(layerName, new Set(keys));
+                    }
+                }
+            } catch (e) {
+                console.error('[FeatureTypeFilters] Failed to load stored state:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                const obj = {};
+                hiddenItems.forEach((itemSet, layerName) => {
+                    if (itemSet.size) obj[layerName] = [...itemSet];
+                });
+                if (Object.keys(obj).length) {
+                    localStorage.setItem(FT_FILTERS_KEY, JSON.stringify(obj));
+                } else {
+                    localStorage.removeItem(FT_FILTERS_KEY);
+                }
+            } catch (e) {
+                console.error('[FeatureTypeFilters] Failed to save state:', e);
+            }
+        }
+
+        // ---- Style helpers ----
+
+        function parseStyle(s) {
+            if (!s) return null;
+            if (typeof s === 'object') return s;
+            try { return JSON.parse(s); } catch { return null; }
+        }
+
+        // Returns the first style object that has a lookup table, or null
+        function getLookupStyle(ft) {
+            const line = parseStyle(ft.line_style);
+            if (line?.lookup) return line;
+            const fill = parseStyle(ft.fill_style);
+            if (fill?.lookup) return fill;
+            const point = parseStyle(ft.point_style);
+            if (point?.lookup) return point;
+            return null;
+        }
+
+        function getExternalName(layer, typeName) {
+            return layer.datasource?.featuresDD?.[typeName]?.external_name ?? typeName;
+        }
+
+        // Returns an ordered array of legend entries matching the render order of
+        // MyWorldLegendLayerControlWidget - one entry per .legend-container the widget produces.
+        function buildLegendMapping(layer) {
+            const fts = layer.layerDef?.feature_types;
+            if (!fts) return [];
+
+            // Mirror sortBy(withName, 'label') from the widget
+            const sorted = fts.map(ft => ({ ft, label: getExternalName(layer, ft.name) }));
+            sorted.sort((a, b) => a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+
+            const isGeoserver = layer.layerDef?.rendering === 'geoserver';
+            const mapping = [];
+            for (const { ft } of sorted) {
+                // Mirror renderMyWorldLegendIcon: non-geoserver types without geometry or styles produce no legend row
+                if (!isGeoserver) {
+                    const featureDD = layer.datasource?.featuresDD?.[ft.name];
+                    if (!featureDD?.geometry_type && !ft.point_style && !ft.line_style) continue;
+                }
+                const lookupStyle = getLookupStyle(ft);
+                if (lookupStyle) {
+                    // One entry per lookup variant, same order as Object.entries in renderLegendIcon
+                    Object.keys(lookupStyle.lookup).forEach(value => {
+                        mapping.push({ typeName: ft.name, prop: lookupStyle.lookupProp, value });
+                    });
+                } else {
+                    mapping.push({ typeName: ft.name });
+                }
+            }
+            return mapping;
+        }
+
+        function itemKey(entry) {
+            return entry.prop ? `${entry.typeName}|${entry.prop}|${entry.value}` : entry.typeName;
+        }
+
+        // ---- Patch management ----
+
+        function typeOf(mywFeature) {
+            return mywFeature?.getType?.() ?? mywFeature?.type;
+        }
+
+        // Only client-drawn vector layers decide per feature; geoserver/tile layers render on the server
+        function isFilterable(layer) {
+            return typeof layer?.maplibLayer?.shouldDisplayFeature === 'function';
+        }
+
+        // IQGeo's Layer.redraw falls back to refreshing the source when the maplib layer has no redraw()
+        function redrawLayer(layerName) {
+            try {
+                getLayer(layerName)?.redraw?.();
+            } catch (e) {
+                console.error(`[FeatureTypeFilters] Redraw failed for "${layerName}":`, e);
+            }
+        }
+
+        // Per layer: Map<typeName, lookup style | null>, so drawing doesn't re-parse styles per feature
+        const lookupStyles = new WeakMap();
+        function lookupStyleFor(layer, typeName) {
+            let byType = lookupStyles.get(layer);
+            if (!byType) {
+                byType = new Map((layer.layerDef?.feature_types || []).map(ft => [ft.name, getLookupStyle(ft)]));
+                lookupStyles.set(layer, byType);
+            }
+            return byType.has(typeName) ? byType.get(typeName) : undefined;
+        }
+
+        // Legend key the feature is drawn with in this layer: its lookup variant if it has a legend row,
+        // otherwise its type. Null when the layer doesn't draw the type.
+        function keyFor(layer, mywFeature) {
+            const typeName = typeOf(mywFeature);
+            const style = lookupStyleFor(layer, typeName);
+            if (style === undefined) return null;
+            if (style) {
+                const value = mywFeature.getProperties?.()?.[style.lookupProp];
+                if (value != null && Object.prototype.hasOwnProperty.call(style.lookup, String(value))) {
+                    return `${typeName}|${style.lookupProp}|${String(value)}`;
+                }
+            }
+            return typeName;
+        }
+
+        function isHiddenIn(layerName, mywFeature) {
+            const hidden = hiddenItems.get(layerName);
+            if (!hidden?.size) return false;
+            if (hidden.has(typeOf(mywFeature))) return true;
+            const layer = getLayer(layerName);
+            const key = layer && keyFor(layer, mywFeature);
+            return !!key && hidden.has(key);
+        }
+
+        // IQGeo's vector layer classes pass (feature, lfItem) or (feature, fieldName); only the feature is used
+        function ensurePatch(ml, layerName) {
+            if (ml._qolShouldDisplayPatched) return;
+            const original = ml.shouldDisplayFeature;
+            ml._qolHadOwnShouldDisplay = Object.prototype.hasOwnProperty.call(ml, 'shouldDisplayFeature');
+            ml._qolOrigShouldDisplay = original;
+            ml.shouldDisplayFeature = function(feature, ...rest) {
+                if (isHiddenIn(layerName, feature)) return false;
+                return original.call(this, feature, ...rest);
+            };
+            ml._qolShouldDisplayPatched = true;
+        }
+
+        function removePatch(ml) {
+            if (!ml._qolShouldDisplayPatched) return;
+            if (ml._qolHadOwnShouldDisplay) ml.shouldDisplayFeature = ml._qolOrigShouldDisplay;
+            else delete ml.shouldDisplayFeature;
+            delete ml._qolOrigShouldDisplay;
+            delete ml._qolHadOwnShouldDisplay;
+            delete ml._qolShouldDisplayPatched;
+        }
+
+        // Hide features already drawn: restyle on shared-source layers (they keep _features), otherwise redraw
+        function applyHidden(ml, layerName) {
+            if (typeof ml._features?.forEach === 'function') {
+                ml._features.forEach(olFeat => {
+                    if (olFeat._mywFeature && isHiddenIn(layerName, olFeat._mywFeature)) olFeat.setStyle([]);
+                });
+            } else {
+                redrawLayer(layerName);
+            }
+        }
+
+        function getLayer(layerName) {
+            return getLm()?.layers?.[layerName];
+        }
+
+        function hideItem(layerName, key) {
+            if (!hiddenItems.has(layerName)) hiddenItems.set(layerName, new Set());
+            hiddenItems.get(layerName).add(key);
+            saveState();
+            refreshRowNote(layerName);
+
+            const layer = getLayer(layerName);
+            if (!isFilterable(layer)) return;
+            ensurePatch(layer.maplibLayer, layerName);
+            applyHidden(layer.maplibLayer, layerName);
+        }
+
+        function showItem(layerName, key) {
+            hiddenItems.get(layerName)?.delete(key);
+            if (hiddenItems.get(layerName)?.size === 0) hiddenItems.delete(layerName);
+            saveState();
+            refreshRowNote(layerName);
+
+            const ml = getLayer(layerName)?.maplibLayer;
+            if (!ml) return;
+            if (!hiddenItems.has(layerName)) removePatch(ml);
+            redrawLayer(layerName);
+        }
+
+        function restoreLayer(layerName) {
+            hiddenItems.delete(layerName);
+            const ml = getLayer(layerName)?.maplibLayer;
+            if (!ml) return;
+            removePatch(ml);
+            redrawLayer(layerName);
+        }
+
+        // Done once every saved layer that exists has its patch (maplibLayer appears when the layer initialises)
+        function storedApplied(lm) {
+            if (!started) return true;
+            // IQGeo creates layerManager empty and adds layers once startup info arrives
+            if (!Object.keys(lm.layers || {}).length) return false;
+            return [...hiddenItems.keys()].every(name => {
+                const layer = lm.layers[name];
+                if (!layer) return true;
+                if (!layer.maplibLayer) return false;
+                return !isFilterable(layer) || layer.maplibLayer._qolShouldDisplayPatched;
+            });
+        }
+
+        // Saved choices apply as soon as the layers exist, not only once their legend is drawn
+        function applyStoredToLayers(lm) {
+            if (!started) return;
+            hiddenItems.forEach((keys, layerName) => {
+                const layer = lm.layers?.[layerName];
+                if (!isFilterable(layer) || layer.maplibLayer._qolShouldDisplayPatched) return;
+                ensurePatch(layer.maplibLayer, layerName);
+                applyHidden(layer.maplibLayer, layerName);
+            });
+        }
+
+        // ---- Selection ----
+
+        // Map clicks, box and polygon selection ask the server, which knows nothing about hidden types,
+        // so results are filtered on the way back
+        const SELECT_METHODS = ['selectFeatures', 'selectBox', 'selectWithinPolygon'];
+
+        // True when some visible layer draws the feature's type and every such layer hides it
+        function isHiddenEverywhere(mywFeature, visibleLayers) {
+            const lm = getLm();
+            if (!lm?.layers) return false;
+            const visible = new Set(visibleLayers || []);
+            const visibleNames = new Set((visibleLayers || []).map(l => l?.layerDef?.name));
+            let drawn = false;
+            for (const [name, layer] of Object.entries(lm.layers)) {
+                if (!visible.has(layer) && !visibleNames.has(layer?.layerDef?.name ?? name)) continue;
+                if (keyFor(layer, mywFeature) === null) continue;
+                drawn = true;
+                if (!isFilterable(layer) || !isHiddenIn(name, mywFeature)) return false;
+            }
+            return drawn;
+        }
+
+        function applySelectFilter(map) {
+            if (!started || map.__qolFtSelectPatched) return;
+            const originals = {};
+            SELECT_METHODS.forEach(method => {
+                const original = map[method];
+                if (typeof original !== 'function') return;
+                originals[method] = { fn: original, own: Object.prototype.hasOwnProperty.call(map, method) };
+                map[method] = function(...args) {
+                    return Promise.resolve(original.apply(this, args)).then(features => {
+                        if (!hiddenItems.size || !Array.isArray(features)) return features;
+                        const visibleLayers = map.getVisibleLayers?.();
+                        return features.filter(f => !isHiddenEverywhere(f, visibleLayers));
+                    });
+                };
+            });
+            map.__qolFtSelectOriginals = originals;
+            map.__qolFtSelectPatched = true;
+        }
+
+        function removeSelectFilter() {
+            const map = window.myw?.app?.map;
+            if (!map?.__qolFtSelectPatched) return;
+            Object.entries(map.__qolFtSelectOriginals || {}).forEach(([method, { fn, own }]) => {
+                if (own) map[method] = fn;
+                else delete map[method];
+            });
+            delete map.__qolFtSelectOriginals;
+            delete map.__qolFtSelectPatched;
+        }
+
+        // ---- UI Injection ----
+
+        function rowsFor(layerName) {
+            return [...document.querySelectorAll('li[data-layer]')].filter(el => el.dataset.layer === layerName);
+        }
+
+        // "N hidden · Show all" beside the layer's name, so hidden types aren't forgotten
+        function refreshRowNote(layerName) {
+            const count = hiddenItems.get(layerName)?.size || 0;
+            rowsFor(layerName).forEach(row => {
+                row.querySelectorAll('.qol-ft-note').forEach(el => el.remove());
+                const title = row.querySelector('.layer-title-container');
+                if (!count || !title) return;
+                const note = document.createElement('span');
+                note.className = 'qol-ft-note';
+                const countEl = document.createElement('span');
+                countEl.className = 'qol-ft-count';
+                countEl.textContent = `${count} hidden`;
+                const showAllEl = document.createElement('a');
+                showAllEl.className = 'qol-ft-showall';
+                showAllEl.href = '#';
+                showAllEl.textContent = 'Show all';
+                // Listen on the link itself so the click never reaches IQGeo's row handlers
+                showAllEl.addEventListener('click', e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showAll(layerName);
+                });
+                note.append(countEl, ' ', showAllEl);
+                const nameEl = title.querySelector('.overlay-button-name');
+                if (nameEl) nameEl.after(note);
+                else title.appendChild(note);
+            });
+        }
+
+        function showAll(layerName) {
+            restoreLayer(layerName);
+            saveState();
+            syncRowBoxes(layerName);
+            refreshRowNote(layerName);
+        }
+
+        // Legend checkboxes follow the hidden set; a hidden whole type also unticks its variants
+        function syncRowBoxes(layerName) {
+            const hidden = hiddenItems.get(layerName);
+            rowsFor(layerName).forEach(row => {
+                row.querySelectorAll('.qol-ft-check input').forEach(cb => {
+                    const key = cb.dataset.qolKey || '';
+                    const isHidden = !!(hidden?.has(key) || hidden?.has(key.split('|')[0]));
+                    cb.checked = !isHidden;
+                    cb.closest('.legend-container')?.classList.toggle('qol-ft-hidden', isHidden);
+                });
+            });
+        }
+
+        function injectRow(el) {
+            const layerName = el.dataset.layer;
+            if (!layerName) return;
+
+            const layer = getLayer(layerName);
+            // Not yet initialised, or rendered on the server: retried on the next mutation
+            if (!isFilterable(layer)) return;
+
+            // Saved choices: patch again if IQGeo created or recreated the layer's maplib layer
+            const ml = layer.maplibLayer;
+            if (hiddenItems.get(layerName)?.size && !ml._qolShouldDisplayPatched) {
+                ensurePatch(ml, layerName);
+                applyHidden(ml, layerName);
+            }
+
+            const widget = el.querySelector('.layer-widget-container');
+            const legend = widget?.querySelector('.vector-legend');
+            const containers = legend ? [...legend.querySelectorAll(':scope > .legend-container')] : [];
+
+            // One-icon layers get no checkboxes, but a type hidden from Details still needs its note.
+            // Only add a missing note: the observer sees our own insertions
+            if (containers.length <= 1) {
+                if (hiddenItems.get(layerName)?.size && !el.querySelector('.qol-ft-note')) refreshRowNote(layerName);
+                return;
+            }
+
+            const mapping = buildLegendMapping(layer);
+            if (mapping.length !== containers.length) {
+                const mappingKeys = mapping.map(e => itemKey(e));
+                const containerLabels = containers.map(c => c.querySelector('.label')?.textContent?.trim() ?? '(no label)');
+                console.warn(`[FeatureTypeFilters] Legend count mismatch for "${layerName}": mapping=${mapping.length}, containers=${containers.length}`);
+                console.warn(`  mapping entries:`, mappingKeys);
+                console.warn(`  container labels:`, containerLabels);
+                return; // no stamp - retried on next mutation
+            }
+
+            const hidden = hiddenItems.get(layerName);
+
+            containers.forEach((container, i) => {
+                const entry = mapping[i];
+                const key = itemKey(entry);
+
+                const cbLabel = document.createElement('label');
+                cbLabel.className = 'qol-ft-check';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = !hidden?.has(key);
+                cb.dataset.qolLayer = layerName;
+                cb.dataset.qolKey = key;
+                cbLabel.appendChild(cb);
+                container.prepend(cbLabel);
+
+                if (hidden?.has(key)) container.classList.add('qol-ft-hidden');
+            });
+
+            el.setAttribute(STAMP_ATTR, 'inline');
+            refreshRowNote(layerName);
+        }
+
+        function injectAll() {
+            const rows = document.querySelectorAll(
+                `li.layer-item-row[data-layer]:not([${STAMP_ATTR}="inline"]), li.sub-layer[data-layer]:not([${STAMP_ATTR}="inline"])`
+            );
+            rows.forEach(injectRow);
+        }
+
+        // ---- Event delegation ----
+
+        function handleCheckboxChange(e) {
+            const cb = e.target;
+            if (!cb.dataset.qolLayer || !cb.dataset.qolKey) return;
+            const layerName = cb.dataset.qolLayer;
+            const key = cb.dataset.qolKey;
+
+            // Immediately update legend visual state
+            const container = cb.closest('.legend-container');
+            if (container) container.classList.toggle('qol-ft-hidden', !cb.checked);
+
+            if (cb.checked) {
+                showItem(layerName, key);
+            } else {
+                hideItem(layerName, key);
+            }
+        }
+
+        // ---- CSS ----
+
+        const CSS = `
+            .legend-container:has(.qol-ft-check) {
+                display: flex;
+                align-items: center;
+            }
+            .qol-ft-check {
+                display: flex;
+                align-items: center;
+                flex-shrink: 0;
+                padding-right: 4px;
+                cursor: pointer;
+            }
+            .qol-ft-check input[type="checkbox"] {
+                cursor: pointer;
+                margin: 0;
+            }
+            .qol-ft-note {
+                font-size: 11px;
+                opacity: .75;
+                margin-left: 6px;
+                white-space: nowrap;
+            }
+            .qol-ft-hidden .icon,
+            .qol-ft-hidden .label {
+                opacity: 0.35;
+            }
+        `;
+
+        // ---- Lifecycle ----
+
+        function start() {
+            loadStoredState();
+
+            styleEl = document.createElement('style');
+            styleEl.id = 'qol-ft-style';
+            styleEl.textContent = CSS;
+            document.head.appendChild(styleEl);
+
+            started = true;
+            registerPatch(() => (getLm()?.layers ? getLm() : null), storedApplied, applyStoredToLayers, 'feature type filters: saved choices');
+            registerPatch(() => window.myw?.app?.map ?? null, map => !started || !!map.__qolFtSelectPatched, applySelectFilter, 'feature type filters: selection');
+            // The Layers tab may not be rendered yet at page load
+            runWhenReady('#layers-overlays', el => {
+                if (!started || overlaysEl) return;
+                overlaysEl = el;
+                delegateListener = handleCheckboxChange;
+                overlaysEl.addEventListener('change', delegateListener);
+                observer = new MutationObserver(injectAll);
+                observer.observe(overlaysEl, { childList: true, subtree: true });
+                injectAll();
+            });
+        }
+
+        function stop() {
+            started = false;
+            removeSelectFilter();
+            const layersToRestore = [...hiddenItems.keys()];
+            layersToRestore.forEach(layerName => {
+                try {
+                    restoreLayer(layerName);
+                } catch (e) {
+                    console.error(`[FeatureTypeFilters] Failed to restore "${layerName}":`, e);
+                }
+            });
+            hiddenItems.clear();
+
+            if (observer) {
+                observer.disconnect();
+                observer = null;
+            }
+            if (overlaysEl && delegateListener) {
+                overlaysEl.removeEventListener('change', delegateListener);
+            }
+            overlaysEl = null;
+            delegateListener = null;
+
+            document.querySelectorAll('.qol-ft-check').forEach(el => el.remove());
+            document.querySelectorAll('.qol-ft-note').forEach(el => el.remove());
+            document.querySelectorAll('.qol-ft-hidden').forEach(el => el.classList.remove('qol-ft-hidden'));
+            document.querySelectorAll(`[${STAMP_ATTR}]`).forEach(el => el.removeAttribute(STAMP_ATTR));
+            document.querySelectorAll('.qol-ft-list').forEach(el => el.remove()); // backward compat
+
+            if (styleEl) {
+                styleEl.remove();
+                styleEl = null;
+            }
+        }
+
+        return { start, stop };
+    })();
 
     // April Fools Feature
     const aprilFoolsFeature = (() => {
@@ -7406,6 +7951,7 @@
             },
             "Restore Panel Width": { start: () => panelWidthPersistence.start(), stop: () => panelWidthPersistence.stop() },
             "Custom Add Object": { start: () => featureHorizontalMenu.start(), stop: () => featureHorizontalMenu.stop() },
+            "Legend Checkboxes": { start: () => featureTypeFilters.start(), stop: () => featureTypeFilters.stop() },
             "Error Monitor": { start: () => errorMonitorFeature.start(), stop: () => errorMonitorFeature.stop() },
             "Plugin Patches": { start: () => pluginOverridesFeature.start(), stop: () => pluginOverridesFeature.stop() },
             "Funny Day 🤪": { start: () => aprilFoolsFeature.start(), stop: () => aprilFoolsFeature.stop() }
