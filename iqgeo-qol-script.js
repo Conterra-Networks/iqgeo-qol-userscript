@@ -2609,6 +2609,8 @@
                     column-gap: 0;
                     white-space: nowrap;
                 }
+                /* IQGeo bolds a selected row; columns are sized for normal weight, so wider text would overlap */
+                a.jstree-anchor > .qol-term-row { font-weight: 400; }
                 .qol-term-cell { display: flex; align-items: center; gap: 4px; align-self: stretch; }
                 .qol-term-lead { padding-right: 8px; }
                 .qol-term-tail { padding-left: 8px; }
@@ -2653,7 +2655,11 @@
                     font-size: 11px; color: #555; border: 1px solid #cfd4db; border-radius: 3px; cursor: help;
                 }
                 .qol-term-tail-full { display: none; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid #cfd4db; }
-                html.qol-term-splice-full .qol-term-splice { display: none; }
+                html.qol-term-splice-full .qol-term-splice:not(.qol-term-circuit) { display: none; }
+                li.jstree-closed > a .qol-term-circuit, li.jstree-open > a .qol-term-circuit { cursor: pointer; }
+                li.jstree-closed > a .qol-term-circuit::before { content: '▸'; }
+                li.jstree-open > a .qol-term-circuit::before { content: '▾'; }
+                li.jstree-closed > a .qol-term-circuit:hover, li.jstree-open > a .qol-term-circuit:hover { border-color: #888; color: #222; }
                 html.qol-term-splice-full .qol-term-tail-full { display: inline-flex; }
                 .qol-term-legend { margin-left: 10px; font-size: 11px; color: #777; }
                 .qol-status-message { padding-left: 10px; font-size: 13px; }
@@ -2799,15 +2805,37 @@
                 textOnly.appendChild(tail.cloneNode(true));
                 textOnly.querySelectorAll('.fiber-colors, .fiberColorSymbol').forEach((n) => n.remove());
                 const fullText = (textOnly.textContent || '').replace(/\s+/g, ' ').trim();
-                const pinRef = fullText.match(/#\s*[\w:-]+\s*$/);
-                const chip = document.createElement('span');
-                chip.className = 'qol-term-splice';
-                chip.textContent = `⇄ ${pinRef ? pinRef[0].replace(/\s+/g, '') : 'splice'}`;
-                chip.title = fullText;
+                const addChip = (text, title) => {
+                    const chip = document.createElement('span');
+                    chip.className = 'qol-term-splice';
+                    chip.textContent = text;
+                    chip.title = title;
+                    tailCell.appendChild(chip);
+                    return chip;
+                };
+                // "-> <equipment> #1 : 1 circuit": the connection and the circuit count get a chip each
+                const circuits = fullText.match(/(?:^|[\s:])(\d+ circuits?)$/i);
+                const spliceText = circuits ? fullText.slice(0, circuits.index).replace(/[\s:]+$/, '') : fullText;
+                if (spliceText) {
+                    const pinRef = spliceText.match(/#\s*[\w:-]+\s*$/);
+                    addChip(`⇄ ${pinRef ? pinRef[0].replace(/\s+/g, '') : 'splice'}`, spliceText);
+                }
+                if (circuits) {
+                    const chip = addChip(circuits[1], 'Show or hide circuits');
+                    chip.classList.add('qol-term-circuit');
+                    // Toggle through jstree's own arrow, without selecting the strand; a double click
+                    // counts as two toggles, so jstree's dblclick toggle is kept out too
+                    chip.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        anchor.parentElement.querySelector(':scope > .jstree-ocl')?.click();
+                    });
+                    chip.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); });
+                }
                 const full = document.createElement('span');
                 full.className = 'qol-term-tail-full';
                 full.appendChild(tail);
-                tailCell.append(chip, full);
+                tailCell.appendChild(full);
             }
             row.append(leadCell, nearCell, arrowCell, farCell, tailCell);
 
@@ -3307,10 +3335,24 @@
         }
         // ─────────────────────────────────────────────────────────────────────
 
+        // Strand rows of a segment. A strand with circuits expands, so it's jstree-closed/open rather
+        // than jstree-leaf; the circuit rows inside it are not strands.
+        const STRAND_LI_SELECTOR = 'li.jstree-leaf, li.jstree-leaf-node';
+        function strandAnchors(liElement) {
+            if (!liElement) return [];
+            return [...liElement.querySelectorAll(STRAND_LI_SELECTOR)]
+                .filter((li) => {
+                    const outer = li.parentElement.closest(STRAND_LI_SELECTOR);
+                    return !outer || outer === liElement || !liElement.contains(outer);
+                })
+                .map((li) => li.querySelector(':scope > a.jstree-anchor'))
+                .filter(Boolean);
+        }
+
         function indexStrandAnchors(liElement) {
             // Map strand pin -> anchor element (tolerant of injected rows)
             const anchors = {};
-            const leafAnchors = liElement ? liElement.querySelectorAll('li.jstree-leaf > a.jstree-anchor') : [];
+            const leafAnchors = strandAnchors(liElement);
             if (!leafAnchors.length) return anchors;
 
             const extractTextPin = (node) => {
@@ -3319,7 +3361,7 @@
                 const clone = node.cloneNode(true);
                 clone.querySelectorAll('.qol-term-row, .qol-status-message').forEach((n) => n.remove());
                 const text = (clone.textContent || '').trim();
-                const match = text.match(/(?:^|\s)(\d+)\s*(?:-|$)/);
+                const match = text.match(/(?:^|\s)(\d+)\s*(?:-|:|$)/);
                 return match ? parseInt(match[1], 10) : NaN;
             };
 
@@ -3358,7 +3400,7 @@
 
         function resetSegmentAnchors(liElement) {
             if (!liElement) return;
-            liElement.querySelectorAll('li.jstree-leaf > a').forEach(resetStrandAnchor);
+            liElement.querySelectorAll('a[data-qol-original-html]').forEach(resetStrandAnchor);
             liElement.querySelectorAll('.qol-status-message').forEach((n) => n.remove());
             TERM_COLUMN_VARS.forEach((v) => liElement.style.removeProperty(v));
         }
@@ -4149,7 +4191,7 @@
 
         // Pin of the strand row nearest the middle of the visible tree (null if not rendered)
         function visibleCenterPin(segment) {
-            const rows = openSegmentElements(segment).flatMap((li) => [...li.querySelectorAll('li.jstree-leaf > a.jstree-anchor[data-qol-pin]')]);
+            const rows = openSegmentElements(segment).flatMap((li) => strandAnchors(li).filter((a) => a.dataset.qolPin));
             if (!rows.length) return null;
             const container = findScrollContainer(rows[0]);
             const isPage = container === document.scrollingElement || container === document.documentElement;
@@ -4595,6 +4637,23 @@
             cableTreeShowPatched = true;
         }
 
+        // Expanding a strand's circuits makes jstree replace the strand row, some time after the click.
+        // Put its ends back. A whole-tree rebuild replaces the segment row too and is handled by the
+        // redraw scan; a row without a status hasn't been loaded since.
+        function restoreReplacedRows(mutations) {
+            const segments = new Set();
+            mutations.forEach((m) => {
+                if (!m.removedNodes.length || !m.target.closest) return;
+                const lost = [...m.removedNodes].some((n) => n.nodeType === Node.ELEMENT_NODE &&
+                    (n.matches('.qol-term-row') || n.querySelector('.qol-term-row')));
+                const li = lost && m.target.closest('li[id*="mywcom_fiber_segment/"]');
+                if (li && segmentRowAnchor(li)?.querySelector('.qol-status-message')) segments.add(li.id.replace(/out_|in_/g, ''));
+            });
+            if (!segments.size) return;
+            syncDesignState(getCurrentDesign());
+            segments.forEach((segment) => { if (segmentBatchState.has(segment)) renderMissingRows(segment); });
+        }
+
         async function setupMutationObserver() {
             enableStickyHeaders();
             if (termMutationObserver) {
@@ -4602,8 +4661,9 @@
             }
 
             // Fallback: watch for late-mounted tree and bind listeners
-            termMutationObserver = new MutationObserver(() => {
+            termMutationObserver = new MutationObserver((mutations) => {
                 setupTreeListeners();
+                restoreReplacedRows(mutations);
             });
     
             // Wait for document.body to be available
