@@ -15,6 +15,7 @@
         { label: "Auto Terminations", description: "Automatically displays fiber terminations (and more) for segments", defaultState: "on", hidden: false },
         { label: "Restore Panel Width", description: "Remembers the left panel width across page reloads", defaultState: "on", hidden: false },
         { label: "Custom Add Object", description: "Displays Add Object menu in a horizontal layout", defaultState: "on", hidden: false },
+        { label: "Toolbar Layout", description: "Groups and labels the toolbar buttons; choose which ones show", defaultState: "on", hidden: false },
         { label: "Notifications", description: "Polls for and displays system notifications", defaultState: "on", hidden: true },
         { label: "Legend Checkboxes", description: "Adds checkboxes to layer legends to hide individual map icons", defaultState: "on", hidden: false },
         { label: "Error Monitor", description: "Displays a console for errors and network issues", defaultState: "on", hidden: true },
@@ -684,6 +685,32 @@
             color: #333;
         }
 
+        .qol-tb-note {
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 4px;
+        }
+        .qol-tb-list {
+            max-height: 260px;
+            overflow-y: auto;
+        }
+        .qol-tb-group {
+            font-size: 11px;
+            font-weight: 600;
+            color: #666;
+            margin: 6px 0 2px;
+        }
+        .qol-tb-row {
+            display: block;
+            font-size: 12px;
+            line-height: 1.6;
+            cursor: pointer;
+        }
+        .qol-color-section.qol-tb-under-toggle {
+            border-top: none;
+            margin: -4px 0 8px 22px;
+            padding-top: 0;
+        }
         /* Hover highlight color picker section */
         .qol-color-section {
             border-top: 1px solid #ccc;
@@ -799,19 +826,25 @@
         button.title = "Toggle Quality of Life Features";
 
         // Add event listener to toggle menu visibility
+        // Sections listen for qol-menu-close to fold themselves back up
+        function closeMenu() {
+            menu.style.display = "none";
+            menu.dispatchEvent(new Event("qol-menu-close"));
+        }
+
         button.addEventListener("click", function (e) {
             e.stopPropagation();
             if (menu.style.display === "none") {
                 menu.style.display = "block";
             } else {
-                menu.style.display = "none";
+                closeMenu();
             }
         });
 
         // Close menu when clicking anywhere outside it
         document.addEventListener("click", function (e) {
             if (menu.style.display !== "none" && !menu.contains(e.target)) {
-                menu.style.display = "none";
+                closeMenu();
             }
         });
 
@@ -993,6 +1026,113 @@
             menu.appendChild(section);
         })();
 
+        // Toolbar Layout: one checkbox per toolbar button. Built after appReady, when IQGeo's button refs exist.
+        (function () {
+            const section = document.createElement('div');
+            section.classList.add('qol-color-section', 'qol-tb-section');
+
+            section.hidden = true;
+
+            const gear = document.createElement('button');
+            gear.type = 'button';
+            gear.classList.add('qol-color-gear', 'qol-tb-gear');
+            gear.textContent = '⚙';
+            gear.title = 'Choose toolbar buttons';
+
+            const note = document.createElement('div');
+            note.classList.add('qol-tb-note');
+            note.textContent = 'Turn on Toolbar Layout to use these.';
+            section.appendChild(note);
+
+            const list = document.createElement('div');
+            list.classList.add('qol-tb-list');
+            section.appendChild(list);
+
+            function setOpen(open) {
+                section.hidden = !open;
+                gear.classList.toggle('open', open);
+            }
+            gear.addEventListener('click', function () { setOpen(section.hidden); });
+            menu.addEventListener('qol-menu-close', function () { setOpen(false); });
+
+            function labelFor(tc, id) {
+                try {
+                    const ref = tc.getButtonRef(id);
+                    const proto = ref?.Button?.prototype;
+                    return proto?.title || (proto?.titleMsg && ref.owner?.msg?.(proto.titleMsg)) || id;
+                } catch (e) {
+                    return id;
+                }
+            }
+
+            function setEnabled(on) {
+                note.hidden = on;
+                list.querySelectorAll('input').forEach(function (input) { input.disabled = !on; });
+            }
+
+            function build() {
+                const tc = window.myw?.app?.layout?.controls?.toolbar;
+                if (!tc) return;
+                const ids = featureToolbarLayout.availableIds(tc);
+                const off = featureToolbarLayout.getOff();
+                const known = new Set();
+                featureToolbarLayout.groups.forEach(function ([group, groupIds]) {
+                    groupIds.forEach(function (id) { known.add(id); });
+                    const inGroup = groupIds.filter(function (id) { return ids.includes(id); });
+                    if (group === 'map') {
+                        ids.forEach(function (id) { if (!known.has(id)) inGroup.push(id); });
+                    }
+                    if (!inGroup.length) return;
+                    const sub = document.createElement('div');
+                    sub.classList.add('qol-tb-group');
+                    sub.textContent = group.charAt(0).toUpperCase() + group.slice(1);
+                    list.appendChild(sub);
+                    inGroup.forEach(function (id) {
+                        const row = document.createElement('label');
+                        row.classList.add('qol-tb-row');
+                        const box = document.createElement('input');
+                        box.type = 'checkbox';
+                        box.classList.add('qol-tb-check');
+                        box.setAttribute('data-qol-btn', id);
+                        box.checked = !off.has(id);
+                        box.addEventListener('change', function () {
+                            const current = featureToolbarLayout.getOff();
+                            if (this.checked) current.delete(id); else current.add(id);
+                            featureToolbarLayout.setOff(current);
+                        });
+                        row.appendChild(box);
+                        row.appendChild(document.createTextNode(' ' + labelFor(tc, id)));
+                        list.appendChild(row);
+                    });
+                });
+                setEnabled(featureToolbarLayout.isEnabled());
+            }
+
+            // Sit right under the Toolbar Layout toggle
+            const toggleItem = menu.querySelector('#toggle-toolbar-layout')?.closest('.toggle-item');
+            if (toggleItem) section.classList.add('qol-tb-under-toggle');
+
+            // createMenu can run before featureToolbarLayout is assigned further down the file
+            if (window.myw?.appReady) {
+                window.myw.appReady.then(function () {
+                    featureToolbarLayout.onChange(setEnabled);
+                    build();
+                });
+            }
+
+            if (toggleItem) {
+                toggleItem.appendChild(gear);
+                toggleItem.after(section);
+            } else {
+                const row = document.createElement('div');
+                row.classList.add('qol-color-heading');
+                row.textContent = 'Toolbar buttons ';
+                row.appendChild(gear);
+                menu.appendChild(row);
+                menu.appendChild(section);
+            }
+        })();
+
         // Insert the menu just after the header content
         headerContent.parentNode.insertAdjacentElement("afterend", menu);
 
@@ -1110,6 +1250,20 @@
                     if (cachedRightSideWidth === null) {
                         var wrapper = document.querySelector('.qol-header-wrapper');
                         cachedRightSideWidth = wrapper ? wrapper.offsetWidth : ($('#logo').outerWidth() || 0);
+                    }
+
+                    if (featureToolbarLayout.isEnabled()) {
+                        // If the layout code throws, fall through to IQGeo's own build, unstyled
+                        try {
+                            var tb = featureToolbarLayout.prepare(this, cachedRightSideWidth);
+                            superAddButtons.call(this, this.$el, tb.ids, {}, tb.availableWidth, tb.buttonWidth);
+                            tb.after(this.$el[0]);
+                            return;
+                        } catch (e) {
+                            console.error('[Toolbar Layout] Falling back to IQGeo\'s toolbar', e);
+                            featureToolbarLayout.clearHeader();
+                            searchBarWidth = searchControl?.$el ? searchControl.$el.outerWidth() : 0;
+                        }
                     }
 
                     var availableWidth = $(window).width() - searchBarWidth - cachedRightSideWidth;
@@ -4742,6 +4896,327 @@
         };
     })();
 
+    // Toolbar Layout: groups, labels and prioritises IQGeo's header toolbar. It steers IQGeo's own
+    // rebuild (button order, overflow width) and tags the buttons IQGeo creates; IQGeo still builds,
+    // clicks and overflows them. Design: docs/superpowers/specs/2026-12-14-toolbar-redesign-design.md
+    var featureToolbarLayout = (function() {
+        const GROUPS = [
+            ['view', ['mapViewStack.prev', 'mapViewStack.next', 'home', 'bookmarks.dialog']],
+            ['design', ['createFeature.dialog', 'structureMode.toggle', 'equipmentMode.toggle', 'toolsMode.toggle', 'surveyMode.toggle', 'markupMode.toggle']],
+            ['network', ['trace.dialog', 'schematics.toggleView', 'isp.toggleView']],
+            ['map', ['measureTool.dialog', 'mapLink.dialog', 'userLocation.locate', 'print.dialog', 'displayCRS.dialog']]
+        ];
+        const DEFAULT_OFF = ['userLocation.locate', 'print.dialog'];
+        const NEVER_FOLD = ['mapViewStack.prev', 'mapViewStack.next', 'createFeature.dialog'];
+        const STORAGE_KEY = 'qol-toolbar-off';
+        const TOOLBAR_W_LABELLED = 66;      // 60px tile + IQGeo's 6px gap
+        const TOOLBAR_W_ICON = 46;          // IQGeo's own button width
+        const TOOLBAR_W_PRIMARY_EXTRA = 70; // Add Object keeps its label in compact mode
+        const TOOLBAR_SEARCH_NARROW_PX = 160; // search input width once narrowed (IQGeo's is 275)
+        const HEADER_CLASSES = ['qol-tb', 'qol-tb-compact', 'qol-tb-search-narrow'];
+        const STYLES = `
+            /* Scoped to #header-content.qol-tb. IQGeo's li is a 40px circle: the icon is a background
+               image over a background-color, plus ul.tools li { margin-right: 6px }. Labelled slot = 60 + 6,
+               compact slot = 40 + 6 (IQGeo's), compact Add Object = 110 + 6. Keep in step with the TOOLBAR_W_* constants. */
+            #header-content.qol-tb #toolbar {
+                white-space: nowrap;
+            }
+            #header-content.qol-tb #toolbar > li {
+                transition: filter 0.15s;
+            }
+            #header-content.qol-tb #toolbar > li:not(.inactive):hover {
+                filter: brightness(1.15);
+            }
+            #header-content.qol-tb #toolbar > li[data-qol-group="view"] { background-color: #56697c; }
+            #header-content.qol-tb #toolbar > li[data-qol-group="design"] { background-color: #3ca22d; }
+            #header-content.qol-tb #toolbar > li[data-qol-group="network"] { background-color: #2b78b4; }
+            #header-content.qol-tb #toolbar > li[data-qol-group="map"] { background-color: #7a5fa6; }
+            /* IQGeo's More icon is an SVG with its own square, set inline: swap in plain dots */
+            #header-content.qol-tb #toolbar > li.menu-button {
+                background-color: #fff !important;
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%234b5563'%3E%3Ccircle cx='5' cy='12' r='2.2'/%3E%3Ccircle cx='12' cy='12' r='2.2'/%3E%3Ccircle cx='19' cy='12' r='2.2'/%3E%3C/svg%3E") !important;
+                background-size: 22px;
+                background-position: center;
+                box-shadow: inset 0 0 0 1px #c9ced6;
+            }
+            #header-content.qol-tb #toolbar > li.menu-button:hover {
+                background-color: #eef0f3 !important;
+                filter: none;
+            }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="createFeature.dialog"] { background-color: #23801a; }
+
+            /* Labelled: icon on top, short name underneath */
+            #header-content.qol-tb:not(.qol-tb-compact) #toolbar > li {
+                width: ${TOOLBAR_W_LABELLED - 6}px;
+                height: 46px;
+                border-radius: 10px;
+                background-size: 30px;
+                background-position: center 0;
+            }
+            #header-content.qol-tb:not(.qol-tb-compact) #toolbar > li.menu-button {
+                background-size: 22px;
+                background-position: center 4px;
+            }
+            #header-content.qol-tb:not(.qol-tb-compact) #toolbar > li.menu-button::after {
+                color: #4b5563;
+            }
+            #header-content.qol-tb:not(.qol-tb-compact) #toolbar > li::after {
+                content: attr(title);
+                position: absolute;
+                left: 1px;
+                right: 1px;
+                bottom: 3px;
+                font-family: inherit;
+                font-size: 10px;
+                line-height: 12px;
+                color: #fff;
+                text-align: center;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                pointer-events: none;
+            }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="mapViewStack.prev"]::after { content: "Back"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="mapViewStack.next"]::after { content: "Forward"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="home"]::after { content: "Home"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="bookmarks.dialog"]::after { content: "Bookmarks"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="createFeature.dialog"]::after { content: "Add object"; font-weight: 700; left: 0; right: 0; font-size: 10px; letter-spacing: -0.2px; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="structureMode.toggle"]::after { content: "Structures"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="equipmentMode.toggle"]::after { content: "Equipment"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="toolsMode.toggle"]::after { content: "Tools"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="surveyMode.toggle"]::after { content: "Survey"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="markupMode.toggle"]::after { content: "Markup"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="trace.dialog"]::after { content: "Trace"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="schematics.toggleView"]::after { content: "Schematic"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="isp.toggleView"]::after { content: "ISP"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="measureTool.dialog"]::after { content: "Measure"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="mapLink.dialog"]::after { content: "Share"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="userLocation.locate"]::after { content: "Location"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="print.dialog"]::after { content: "Print"; }
+            #header-content.qol-tb #toolbar > li[data-qol-btn="displayCRS.dialog"]::after { content: "CRS"; }
+            #header-content.qol-tb #toolbar > li.menu-button::after { content: "More"; }
+
+            /* Compact: IQGeo's circles, no labels except Add object */
+            #header-content.qol-tb.qol-tb-compact #toolbar > li::after {
+                display: none;
+            }
+            #header-content.qol-tb.qol-tb-compact #toolbar > li[data-qol-btn="createFeature.dialog"] {
+                width: 110px;
+                border-radius: 20px;
+                background-position: left center;
+            }
+            #header-content.qol-tb.qol-tb-compact #toolbar > li[data-qol-btn="createFeature.dialog"]::after {
+                display: block;
+                position: absolute;
+                left: 36px;
+                right: 8px;
+                top: 0;
+                font-family: inherit;
+                font-size: 12px;
+                font-weight: 700;
+                line-height: 40px;
+                color: #fff;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                pointer-events: none;
+            }
+
+            /* Group start: separator line in the 6px gap, small caption above */
+            #header-content.qol-tb #toolbar > li[data-qol-group-start]::before {
+                position: absolute;
+                left: -4px;
+                top: -16px;
+                bottom: 0;
+                padding-left: 4px;
+                border-left: 1px solid #d0d5db;
+                font-family: inherit;
+                font-size: 9px;
+                line-height: 10px;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: #6b7280;
+                white-space: nowrap;
+                pointer-events: none;
+            }
+            #header-content.qol-tb #toolbar > li:first-child[data-qol-group-start]::before {
+                left: 0;
+                padding-left: 0;
+                border-left: none;
+            }
+            #header-content.qol-tb #toolbar > li[data-qol-group-start][data-qol-group="view"]::before { content: "View"; }
+            #header-content.qol-tb #toolbar > li[data-qol-group-start][data-qol-group="design"]::before { content: "Design"; }
+            #header-content.qol-tb #toolbar > li[data-qol-group-start][data-qol-group="network"]::before { content: "Network"; }
+            #header-content.qol-tb #toolbar > li[data-qol-group-start][data-qol-group="map"]::before { content: "Map"; }
+
+            /* Narrow search box: the first step as the window narrows */
+            #header-content.qol-tb.qol-tb-search-narrow #text-search {
+                width: ${TOOLBAR_SEARCH_NARROW_PX}px;
+            }
+        `;
+
+        const rank = {};
+        const fixedGroup = {};
+        GROUPS.forEach(([group, ids], gi) => ids.forEach((id, i) => {
+            rank[id] = gi * 100 + i;
+            fixedGroup[id] = group;
+        }));
+
+        let enabled = false;
+        let styleEl = null;
+        let changeListener = null;
+
+        function getOff() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw === null) return new Set(DEFAULT_OFF);
+                const arr = JSON.parse(raw);
+                return Array.isArray(arr) ? new Set(arr.filter(id => typeof id === 'string')) : new Set(DEFAULT_OFF);
+            } catch (e) {
+                return new Set(DEFAULT_OFF);
+            }
+        }
+
+        function setOff(ids) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]));
+            rebuild();
+        }
+
+        // Group order; IDs we don't know (future IQGeo buttons) go last, in IQGeo's order
+        function sortByGroup(ids) {
+            return ids
+                .map((id, i) => ({ id, key: id in rank ? rank[id] : 1000 + i }))
+                .sort((a, b) => a.key - b.key)
+                .map(x => x.id);
+        }
+
+        function plan(ids, offIds, space) {
+            const sorted = sortByGroup(ids);
+            const groupOf = {};
+            sorted.forEach(id => { groupOf[id] = fixedGroup[id] || 'map'; });
+            const enabledIds = sorted.filter(id => !offIds.has(id));
+            const offPresent = sorted.filter(id => offIds.has(id));
+            const slots = enabledIds.length + (offPresent.length ? 1 : 0);
+
+            let mode = 'labelled';
+            let search = 'wide';
+            let buttonWidth = TOOLBAR_W_LABELLED;
+            let shown = enabledIds;
+            if (slots * TOOLBAR_W_LABELLED > space.wide) {
+                search = 'narrow';
+                if (slots * TOOLBAR_W_LABELLED > space.narrow) {
+                    mode = 'compact';
+                    buttonWidth = TOOLBAR_W_ICON;
+                    const capacity = Math.floor((space.narrow - TOOLBAR_W_PRIMARY_EXTRA) / buttonWidth) - 1;
+                    if (enabledIds.length > capacity) {
+                        const pinned = NEVER_FOLD.filter(id => enabledIds.includes(id));
+                        const rest = enabledIds.filter(id => !pinned.includes(id));
+                        const keep = new Set(pinned.concat(rest.slice(0, Math.max(0, capacity - pinned.length))));
+                        shown = enabledIds.filter(id => keep.has(id));
+                    }
+                }
+            }
+            const folded = enabledIds.filter(id => !shown.includes(id));
+            const overflow = folded.length + offPresent.length > 0;
+            // IQGeo fits floor(width / buttonWidth) buttons, then moves one more into its menu to make room for it
+            const availableWidth = (shown.length + (overflow ? 1 : 0)) * buttonWidth;
+            return { order: shown.concat(folded, offPresent), shown, mode, search, buttonWidth, availableWidth, groupOf };
+        }
+
+        function tag(toolbarEl, shown, groupOf) {
+            const lis = Array.prototype.filter.call(toolbarEl.children,
+                li => li.tagName === 'LI' && !li.classList.contains('menu-button'));
+            let prevGroup = null;
+            lis.forEach((li, i) => {
+                const id = shown[i];
+                if (!id) return;
+                li.setAttribute('data-qol-btn', id);
+                li.setAttribute('data-qol-group', groupOf[id]);
+                if (groupOf[id] !== prevGroup) li.setAttribute('data-qol-group-start', '');
+                prevGroup = groupOf[id];
+            });
+        }
+
+        function availableIds(tc) {
+            return tc.options.buttons.filter(id => {
+                if (typeof id !== 'string') return false;
+                const Button = tc.getButtonRef(id)?.Button;
+                return !!Button && Button.isAvailable !== false;
+            });
+        }
+
+        // Called by the toolbar patch in createMenu on every IQGeo rebuild while enabled
+        function prepare(tc, rightSideWidth) {
+            const header = document.getElementById('header-content');
+            // Measure the search box at its natural width on every rebuild: IQGeo's own width for it
+            // changes with the window (170px at or below 1025px, 275px above)
+            if (header) header.classList.remove('qol-tb-search-narrow');
+            const searchWide = tc.app?.layout?.controls?.search?.$el?.outerWidth() || 0;
+            const searchInputWide = $('#text-search').width() || 0;
+            const wide = $(window).width() - searchWide - rightSideWidth;
+            const saved = Math.max(0, searchInputWide - TOOLBAR_SEARCH_NARROW_PX);
+            const p = plan(availableIds(tc), getOff(), { wide, narrow: wide + saved });
+            if (header) {
+                header.classList.add('qol-tb');
+                header.classList.toggle('qol-tb-compact', p.mode === 'compact');
+                header.classList.toggle('qol-tb-search-narrow', p.search === 'narrow');
+            }
+            const extras = tc.options.buttons.filter(id => typeof id !== 'string');
+            return {
+                ids: p.order.concat(extras),
+                availableWidth: p.availableWidth,
+                buttonWidth: p.buttonWidth,
+                after: el => tag(el, p.shown, p.groupOf)
+            };
+        }
+
+        function rebuild() {
+            const tc = window.myw?.app?.layout?.controls?.toolbar;
+            if (!tc || typeof tc.addButtons !== 'function') return;
+            try {
+                tc.addButtons();
+            } catch (e) {
+                console.error('[Toolbar Layout] Toolbar rebuild failed', e);
+            }
+        }
+
+        function start() {
+            enabled = true;
+            if (!styleEl) {
+                styleEl = document.createElement('style');
+                styleEl.id = 'qol-toolbar-layout-styles';
+                styleEl.textContent = STYLES;
+                document.head.appendChild(styleEl);
+            }
+            document.getElementById('header-content')?.classList.add('qol-tb');
+            rebuild();
+            if (changeListener) changeListener(true);
+        }
+
+        function clearHeader() {
+            const header = document.getElementById('header-content');
+            if (header) HEADER_CLASSES.forEach(c => header.classList.remove(c));
+        }
+
+        function stop() {
+            enabled = false;
+            if (styleEl) {
+                styleEl.remove();
+                styleEl = null;
+            }
+            clearHeader();
+            rebuild();
+            if (changeListener) changeListener(false);
+        }
+
+        return {
+            start, stop, rebuild, plan, tag, prepare, clearHeader, getOff, setOff, availableIds,
+            isEnabled: () => enabled,
+            onChange: cb => { changeListener = cb; },
+            groups: GROUPS
+        };
+    })();
+
     var featureHorizontalMenu = (function() {
         // Configuration constants
         const DIALOG_WIDTH_PERCENT = 0.75;  // Dialog width as percentage of viewport (75%)
@@ -7951,6 +8426,7 @@
             },
             "Restore Panel Width": { start: () => panelWidthPersistence.start(), stop: () => panelWidthPersistence.stop() },
             "Custom Add Object": { start: () => featureHorizontalMenu.start(), stop: () => featureHorizontalMenu.stop() },
+            "Toolbar Layout": { start: () => featureToolbarLayout.start(), stop: () => featureToolbarLayout.stop() },
             "Legend Checkboxes": { start: () => featureTypeFilters.start(), stop: () => featureTypeFilters.stop() },
             "Error Monitor": { start: () => errorMonitorFeature.start(), stop: () => errorMonitorFeature.stop() },
             "Plugin Patches": { start: () => pluginOverridesFeature.start(), stop: () => pluginOverridesFeature.stop() },
