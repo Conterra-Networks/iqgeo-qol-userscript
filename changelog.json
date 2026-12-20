@@ -1,0 +1,282 @@
+[
+  {
+    "version": "1.16.0",
+    "date": "2026-12-20",
+    "summary": "QOL now tells you when it's been updated and what changed, and asks you to refresh when a newer version is out.",
+    "menu": [
+      "What's new"
+    ],
+    "sections": {
+      "New": [
+        "A card appears after QOL updates, with a link to what changed.",
+        "A What's new panel in the QOL menu lists recent changes, with a dot and NEW labels pointing at new menu items.",
+        "A refresh card tells you when a newer version is ready, so you can save your work and refresh when it suits you."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.15.0",
+    "date": "2026-12-15",
+    "summary": "The header toolbar is tidier, and you choose which buttons it shows.",
+    "menu": [
+      "Toolbar Layout"
+    ],
+    "sections": {
+      "New": [
+        "Toolbar buttons are grouped and labelled, and extra buttons fold into a ⋯ menu as the window gets narrower.",
+        "Choose which toolbar buttons show from the QOL menu."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.14.0",
+    "date": "2026-12-14",
+    "summary": "Hide feature types you don't need from a layer's legend.",
+    "menu": [
+      "Legend Checkboxes"
+    ],
+    "sections": {
+      "New": [
+        "Each layer's legend has checkboxes to hide individual feature types (or style variants) on the map.",
+        "Hidden features can't be selected, so they stay out of your way."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.13.0",
+    "date": "2026-12-10",
+    "summary": "Auto Terminations now shows each strand's two ends more clearly.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [
+        "Each strand's two ends are shown as a badge, a name and a number, so they're quicker to read.",
+        "Rows can be pinned so they stay put while you work.",
+        "Hovering a strand shows the full termination text."
+      ],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.12.2",
+    "date": "2026-07-12",
+    "summary": "The equipment tree refreshes reliably and remembers what you had open.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [],
+      "Fixed": [
+        "The equipment tree refreshes with the right data after changes.",
+        "Long segment IDs in the trace tooltip no longer overflow.",
+        "The equipment tree remembers which nodes were collapsed or expanded, as it used to."
+      ]
+    }
+  },
+  {
+    "version": "1.12.1",
+    "date": "2026-05-12",
+    "summary": "The QOL menu and logo sit in a better spot, and Streetview starts collapsed.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [
+        "The QOL menu and logo have a better position on the page.",
+        "The Streetview panel starts collapsed."
+      ],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.12.0",
+    "date": "2026-04-05",
+    "summary": "Choose your own hover highlight colors for cables.",
+    "menu": [
+      "Hover highlight colors"
+    ],
+    "sections": {
+      "New": [
+        "Pick the colors used when you hover over cables in the Equipment and Cables trees, one for primary and one for secondary highlights.",
+        "Adjust each color's line width and opacity.",
+        "Your choices are remembered between visits."
+      ],
+      "Improved": [
+        "The QOL menu closes when you click anywhere outside it."
+      ],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.11.0",
+    "date": "2026-04-02",
+    "summary": "A hidden April Fools surprise.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "Time-limited pranks to discover, with a toast when you've found them all."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.10.0",
+    "date": "2026-03-17",
+    "summary": "Copying coordinates now gives a simple latitude, longitude pair.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [
+        "Copy coordinate gives `lat, lng` with 7 decimal places."
+      ],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.9.0",
+    "date": "2026-02-05",
+    "summary": "The Error Monitor is on by default.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [
+        "The Error Monitor now starts turned on."
+      ],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.8.0",
+    "date": "2026-02-05",
+    "summary": "The equipment tree reopens the nodes you had expanded.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [
+        "Saving the tree's state is lighter on the browser."
+      ],
+      "Fixed": [
+        "The equipment tree didn't always reopen previously expanded nodes."
+      ]
+    }
+  },
+  {
+    "version": "1.7.0",
+    "date": "2026-02-01",
+    "summary": "Behind-the-scenes reliability work.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.6.0",
+    "date": "2026-01-30",
+    "summary": "Add Object menu in a horizontal layout.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "The Add Object menu is laid out horizontally with cleaner styling."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.5.0",
+    "date": "2026-01-25",
+    "summary": "Panel width is restored more reliably.",
+    "menu": [],
+    "sections": {
+      "New": [],
+      "Improved": [],
+      "Fixed": [
+        "The left panel width is restored reliably even when the script loads early."
+      ]
+    }
+  },
+  {
+    "version": "1.4.0",
+    "date": "2026-01-23",
+    "summary": "The left panel remembers its width, and terminations are more reliable.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "The left panel's width is remembered between visits."
+      ],
+      "Improved": [
+        "\"Splice Changes\" is now called \"Design Changes\", and Auto Terminations has a clearer name.",
+        "Feature switches in the QOL menu are proper on/off toggles with short descriptions.",
+        "Proposed connections show clearer labels and counts."
+      ],
+      "Fixed": [
+        "Terminations now work for entrance cables.",
+        "Fewer harmless errors show up in the Error Monitor.",
+        "The Error Monitor loads reliably."
+      ]
+    }
+  },
+  {
+    "version": "1.3.0",
+    "date": "2025-12-01",
+    "summary": "Get system notifications as they arrive.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "System notifications are checked every 5 minutes.",
+        "Features only run on the pages where they're useful."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.2.0",
+    "date": "2025-11-30",
+    "summary": "Floating equipment details and an error console.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "A floating, draggable panel for equipment details.",
+        "A draggable overlay that lists errors and failed requests."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.1.0",
+    "date": "2025-04-25",
+    "summary": "Automatic fiber terminations and highlighted design changes.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "Auto Terminations fills in fiber terminations for cable segments.",
+        "Design Changes highlights pending splice changes in your current design."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  },
+  {
+    "version": "1.0.0",
+    "date": "2025-04-25",
+    "summary": "First release of the QOL script.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "Auto Login fills in your credentials on the login page.",
+        "A floating QOL menu with a switch for each feature, remembered between visits."
+      ],
+      "Improved": [],
+      "Fixed": []
+    }
+  }
+]
