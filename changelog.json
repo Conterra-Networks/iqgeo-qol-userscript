@@ -17,8 +17,6 @@
         "The zoom slider is about half its old height, so it covers less of the map."
       ],
       "Fixed": [
-        "Clicking and scrolling to zoom work on the map when a long tooltip is showing.",
-        "With more than 1,000 results showing, a box selection that finds nothing new no longer reloads the whole list and switches you to Details.",
         "The triangle on map tooltips points at the marker again."
       ]
     }
