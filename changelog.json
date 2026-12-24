@@ -1,5 +1,29 @@
 [
   {
+    "version": "1.17.0",
+    "date": "2026-12-24",
+    "summary": "Lock the zoom to keep layers on the map while you zoom out, and work with searches that return thousands of results.",
+    "menu": [
+      "Zoom Lock",
+      "Result Markers"
+    ],
+    "sections": {
+      "New": [
+        "A padlock under the map's + and – buttons keeps the layers you can see now on the map as you zoom out, and you can still select their features. Click it again to unlock.",
+        "If there are too many features to draw, the lock pauses and a note beside the padlock tells you. Zoom in and it carries on."
+      ],
+      "Improved": [
+        "The map stays quick when a search returns more than 1,000 results. Results close together share a marker that shows how many there are, darker where there are more. Click it to zoom in and list only those, or hold Ctrl and drag a box around the ones you want. Previous in Details takes you back to the full list.",
+        "The zoom slider is about half its old height, so it covers less of the map."
+      ],
+      "Fixed": [
+        "Clicking and scrolling to zoom work on the map when a long tooltip is showing.",
+        "With more than 1,000 results showing, a box selection that finds nothing new no longer reloads the whole list and switches you to Details.",
+        "The triangle on map tooltips points at the marker again."
+      ]
+    }
+  },
+  {
     "version": "1.16.0",
     "date": "2026-12-20",
     "summary": "QOL now tells you when it's been updated and what changed, and asks you to refresh when a newer version is out.",

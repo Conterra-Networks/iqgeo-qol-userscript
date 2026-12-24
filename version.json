@@ -1,5 +1,5 @@
 {
-  "version": "1.16.0",
-  "date": "2026-12-20",
-  "summary": "QOL now tells you when it's been updated and what changed, and asks you to refresh when a newer version is out."
+  "version": "1.17.0",
+  "date": "2026-12-24",
+  "summary": "Lock the zoom to keep layers on the map while you zoom out, and work with searches that return thousands of results."
 }
