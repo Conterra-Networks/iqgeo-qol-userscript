@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.18.0",
+    "date": "2026-12-28",
+    "summary": "See what's inside structures that are in a design you haven't opened, without opening it.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "Select a structure or equipment from a design that isn't open, and its Equipment, Cables and Internal Routes sections show what's in it. Before, they were empty or gave an error. Pending items are orange with the design's name, and clicking one opens the design. You can look but not change anything until you open that design."
+      ],
+      "Improved": [
+        "The Error Monitor shows the newest entry on top, with readable addresses and what was sent, and Save writes the log to a text file you can share. Each entry says which design was open, and IQGeo's \"not found\" errors show the request that failed. The harmless ones IQGeo causes when you open or close a design, or select something from another design, are left out.",
+        "Auto Terminations shows the design's name beside a connection that's pending in a design. Clicking an end that's in a design you haven't opened now tells you so, instead of doing nothing.",
+        "QOL stops checking for new notifications while you're away or the tab is hidden, and checks as soon as you're back."
+      ],
+      "Fixed": [
+        "The design link on a pending route opens the design in Details. It did nothing while that route was selected.",
+        "Splices made in the design you have open can be disconnected from the right-click menu again.",
+        "When a structure can't be found, QOL no longer asks the server for it a second time.",
+        "The \"QOL updated\" card no longer covers the status bar while IQGeo is loading."
+      ]
+    }
+  },
+  {
     "version": "1.17.0",
     "date": "2026-12-24",
     "summary": "Lock the zoom to keep layers on the map while you zoom out, and work with searches that return thousands of results.",
