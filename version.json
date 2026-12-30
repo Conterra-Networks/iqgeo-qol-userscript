@@ -1,5 +1,5 @@
 {
-  "version": "1.18.0",
-  "date": "2026-12-28",
-  "summary": "See what's inside structures that are in a design you haven't opened, without opening it."
+  "version": "1.19.0",
+  "date": "2026-12-30",
+  "summary": "Easier box selection, extra design checks, and cutting cables that carry circuits."
 }

@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.19.0",
+    "date": "2026-12-30",
+    "summary": "Easier box selection, extra design checks, and cutting cables that carry circuits.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "Add Object Favorites: star objects to keep them at the top of the Add Object menu. Needs Custom Add Object off.",
+        "Touch Select: drag a selection box down to pick up everything it touches, or up for only what's fully inside.",
+        "Design Checks: Check Design also finds self-spliced cables, splices on a slack and circuits without a route.",
+        "Cable Circuits: right-click a cable in a design to unroute its circuits, so you can cut or merge it. Re-route them before publishing."
+      ],
+      "Improved": [
+        "QOL puts less load on the IQGeo server and your browser."
+      ],
+      "Fixed": [
+        "Connection labels show the port's side again, such as In:5.",
+        "Auto Terminations works in designs with characters like & or # in their name.",
+        "Strand ends no longer lose their name after a server problem.",
+        "The equipment tree remembers what you had open when you switch structures quickly.",
+        "Equipment pending in another design no longer gets stuck loading.",
+        "Legend Checkboxes match the map when a whole feature type is hidden."
+      ]
+    }
+  },
+  {
     "version": "1.18.0",
     "date": "2026-12-28",
     "summary": "See what's inside structures that are in a design you haven't opened, without opening it.",
