@@ -1,5 +1,24 @@
 [
   {
+    "version": "1.20.0",
+    "date": "2026-12-30",
+    "summary": "Right-click an icon to see which layer it's in, and hide more from the legend.",
+    "menu": [],
+    "sections": {
+      "New": [
+        "Right-click an icon or line on the map to see which layer it's in, and hide it there."
+      ],
+      "Improved": [
+        "The Custom Add Object menu is narrower, and Favorites have a column of their own.",
+        "Legends have an extra \"Other\" checkbox for icons and lines that IQGeo leaves out of the legend."
+      ],
+      "Fixed": [
+        "Icons and lines hidden with a legend checkbox can no longer be selected on the map.",
+        "When publishing is held because the circuits couldn't be checked, a message says so."
+      ]
+    }
+  },
+  {
     "version": "1.19.0",
     "date": "2026-12-30",
     "summary": "Easier box selection, extra design checks, and cutting cables that carry circuits.",
